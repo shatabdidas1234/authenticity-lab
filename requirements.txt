@@ -9,3 +9,4 @@ joblib
 matplotlib
 pandas
 c2pa-python
+streamlit-back-camera-input

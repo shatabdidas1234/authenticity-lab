@@ -29,6 +29,11 @@ try:
 except Exception:
     c2pa = None
 
+try:
+    from streamlit_back_camera_input import back_camera_input
+except Exception:
+    back_camera_input = None
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_DIR = os.environ.get("MODEL_DIR", "models")
 BG_DARK_PATH = os.path.join(BASE_DIR, "assets", "bg_dark.jpg")
@@ -510,6 +515,8 @@ with st.sidebar:
     )
     if source == "Upload":
         upload = st.file_uploader("Choose a face photo", type=["jpg", "jpeg", "png", "webp"])
+    elif back_camera_input is not None:
+        upload = back_camera_input(height=260, width=260, key="back_cam")
     else:
         upload = st.camera_input("Take a face photo")
 
@@ -590,7 +597,8 @@ with st.container(key="main_glass"):
                 unsafe_allow_html=True,
             )
 
-            meta = inspect_metadata(upload.getvalue(), pil, upload.name)
+            upload_name = getattr(upload, "name", "camera_photo.png")
+            meta = inspect_metadata(upload.getvalue(), pil, upload_name)
             prov_html = (
                 f'<span class="meta-flag-ai">{html.escape(meta["provenance"])}</span>'
                 if meta["ai_tags_detected"]
@@ -616,7 +624,7 @@ with st.container(key="main_glass"):
             )
 
             report_json, report_html = build_case_report(meta, r, verdict_text, conf_pct, cam_img, err_img, cfg)
-            stem = os.path.splitext(upload.name)[0]
+            stem = os.path.splitext(upload_name)[0]
             dl1, dl2 = st.columns(2)
             dl1.download_button(
                 "Download Case Report (HTML)",

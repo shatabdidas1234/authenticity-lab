@@ -76,13 +76,43 @@ section[data-testid="stMain"] > div {
     box-shadow: none !important;
 }
 
-[data-testid="stToolbar"],
+/* Hide Streamlit right-side chrome cleanly WITHOUT hiding stExpandSidebarButton */
+[data-testid="stToolbar"] {
+    background: transparent !important;
+    border: none !important;
+    pointer-events: none !important;
+}
+[data-testid="stToolbarActions"],
+[data-testid="stAppDeployButton"],
+.stAppDeployButton,
+[data-testid="stMainMenu"],
+[data-testid="stStatusWidget"],
 [data-testid="stDecoration"],
 [data-testid="stHeaderActionElements"],
 .stMarkdown h1 a,
 h1 a,
 footer {
     display: none !important;
+}
+header[data-testid="stHeader"] [data-testid="stExpandSidebarButton"] {
+    pointer-events: auto !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border-radius: 999px !important;
+    background: var(--taskbar-bg) !important;
+    backdrop-filter: blur(14px) saturate(150%) !important;
+    -webkit-backdrop-filter: blur(14px) saturate(150%) !important;
+    border: 1px solid var(--taskbar-border) !important;
+    box-shadow: var(--taskbar-shadow) !important;
+    color: var(--text) !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+}
+header[data-testid="stHeader"] [data-testid="stExpandSidebarButton"] *,
+header[data-testid="stHeader"] [data-testid="stExpandSidebarButton"] svg {
+    color: var(--text) !important;
+    fill: currentColor !important;
 }
 
 /* Keep block-container transform-free so fixed taskbar stays pinned to viewport */
@@ -411,7 +441,15 @@ footer {
     color: var(--tab-active-text) !important;
 }
 
-/* Sidebar Camera Input preview & Take photo pill button */
+/* Sidebar Camera Input preview, back camera iframe & Take photo pill button */
+[data-testid="stSidebar"] iframe[title*="back_camera_input"] {
+    width: 100% !important;
+    border-radius: 18px !important;
+    border: 1px solid var(--img-border) !important;
+    box-shadow: var(--img-shadow) !important;
+    overflow: hidden !important;
+    background: var(--glass) !important;
+}
 [data-testid="stCameraInput"] video,
 [data-testid="stCameraInput"] img,
 [data-testid="stCameraInputWebcam"],
@@ -686,4 +724,91 @@ footer {
 [data-testid="stImage"] img {
     border-radius: 16px !important;
     border: 1px solid var(--border) !important;
+}
+
+/* Mobile responsive layout & sidebar toggle below floating taskbar */
+@media (max-width: 768px) {
+    .st-key-floating_taskbar {
+        top: 10px !important;
+        width: 92vw !important;
+        max-width: 92vw !important;
+        padding: 6px 14px !important;
+    }
+
+    header[data-testid="stHeader"] {
+        overflow: visible !important;
+        z-index: 10000 !important;
+    }
+    header[data-testid="stHeader"] [data-testid="stExpandSidebarButton"],
+    header[data-testid="stHeader"] [data-testid="collapsedControl"],
+    header[data-testid="stHeader"] [data-testid="stSidebarCollapsedControl"] {
+        position: fixed !important;
+        top: 58px !important;
+        left: 4vw !important;
+        z-index: 10000 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        min-width: 40px !important;
+        min-height: 36px !important;
+        padding: 0.25rem 0.6rem !important;
+        border-radius: 999px !important;
+        background: var(--taskbar-bg) !important;
+        backdrop-filter: blur(14px) saturate(150%) !important;
+        -webkit-backdrop-filter: blur(14px) saturate(150%) !important;
+        border: 1px solid var(--taskbar-border) !important;
+        box-shadow: var(--taskbar-shadow) !important;
+        color: var(--text) !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        pointer-events: auto !important;
+    }
+    header[data-testid="stHeader"] [data-testid="stExpandSidebarButton"] *,
+    header[data-testid="stHeader"] [data-testid="collapsedControl"] *,
+    header[data-testid="stHeader"] [data-testid="stSidebarCollapsedControl"] *,
+    header[data-testid="stHeader"] [data-testid="stExpandSidebarButton"] svg,
+    header[data-testid="stHeader"] [data-testid="collapsedControl"] svg,
+    header[data-testid="stHeader"] [data-testid="stSidebarCollapsedControl"] svg {
+        color: var(--text) !important;
+        fill: currentColor !important;
+    }
+
+    [data-testid="stSidebar"] {
+        z-index: 10001 !important;
+    }
+    [data-testid="stSidebar"] > div:first-child {
+        margin: 58px 12px 16px 12px !important;
+        max-height: calc(100vh - 74px) !important;
+        padding: 1.1rem 1rem !important;
+        border-radius: 20px !important;
+    }
+
+    .block-container {
+        width: calc(100% - 20px) !important;
+        padding: 4.5rem 0 1.75rem 0 !important;
+    }
+    .st-key-main_glass {
+        padding: 1.35rem 1.05rem !important;
+        border-radius: 20px !important;
+    }
+    .st-key-main_glass::before {
+        border-radius: 20px !important;
+    }
+
+    .lab-title {
+        font-size: clamp(2rem, 9vw, 2.8rem) !important;
+    }
+    [data-testid="stMarkdownContainer"] p.lab-sub,
+    .lab-sub,
+    .info-banner,
+    [data-testid="stMarkdownContainer"] p {
+        font-size: 0.95rem !important;
+    }
+
+    .st-key-heatmap_slider_card {
+        padding: 16px 18px !important;
+    }
+    .img-frame img {
+        width: min(82%, 300px);
+    }
 }
