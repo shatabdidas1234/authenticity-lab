@@ -773,19 +773,65 @@ header[data-testid="stHeader"] [data-testid="stExpandSidebarButton"] svg {
         fill: currentColor !important;
     }
 
-    [data-testid="stSidebar"] {
+    section[data-testid="stSidebar"][data-collapsed="true"],
+    [data-testid="stSidebar"][data-collapsed="true"],
+    [data-testid="stSidebar"][aria-expanded="false"] {
+        position: fixed !important;
+        top: 0 !important;
+        left: -100vw !important;
+        width: 0 !important;
+        max-width: 0 !important;
+        min-width: 0 !important;
+        margin: 0 !important;
+        opacity: 0 !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+        overflow: hidden !important;
+    }
+    section[data-testid="stSidebar"][data-collapsed="false"],
+    [data-testid="stSidebar"][data-collapsed="false"],
+    [data-testid="stSidebar"][aria-expanded="true"] {
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        height: 100vh !important;
+        width: 88vw !important;
+        max-width: 88vw !important;
+        min-width: 0 !important;
+        margin: 0 !important;
         z-index: 10001 !important;
+        overflow-y: auto !important;
+        background: transparent !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        pointer-events: auto !important;
     }
     [data-testid="stSidebar"] > div:first-child {
-        margin: 58px 12px 16px 12px !important;
-        max-height: calc(100vh - 74px) !important;
+        margin: 12px !important;
+        width: calc(100% - 24px) !important;
+        max-width: calc(100% - 24px) !important;
+        max-height: calc(100vh - 24px) !important;
+        overflow-y: auto !important;
         padding: 1.1rem 1rem !important;
         border-radius: 20px !important;
     }
+    [data-testid="stSidebar"] [data-testid="stSidebarCollapseButton"] *,
+    [data-testid="stSidebar"] [data-testid="stSidebarCollapseButton"] svg {
+        color: var(--text) !important;
+        fill: currentColor !important;
+    }
 
+    section[data-testid="stMain"],
+    [data-testid="stMain"],
     .block-container {
-        width: calc(100% - 20px) !important;
-        padding: 4.5rem 0 1.75rem 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        flex: 1 1 100% !important;
+        box-sizing: border-box !important;
+    }
+    .block-container {
+        padding: 4.5rem 1rem 2rem 1rem !important;
     }
     .st-key-main_glass {
         padding: 1.35rem 1.05rem !important;
