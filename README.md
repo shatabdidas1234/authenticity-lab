@@ -44,6 +44,7 @@ python -m venv .venv
 pip install -r requirements.txt
 streamlit run app.py
 ```
+**Live App:** [real-vs-ai-mini-project-3.streamlit.app](https://real-vs-ai-mini-project-3.streamlit.app/)
 
 ## Training Notebook
 
