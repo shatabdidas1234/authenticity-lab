@@ -1,0 +1,13 @@
+{
+  "img_size": 128,
+  "tf_version": "2.22.0",
+  "feature_order": [
+    "cnn_logit",
+    "ae_mean_err",
+    "ae_p95_err"
+  ],
+  "ae_real_mean": 0.07256684452295303,
+  "ae_real_std": 0.020024031400680542,
+  "threshold_low": 0.35,
+  "threshold_high": 0.65
+}

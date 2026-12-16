@@ -1,0 +1,8 @@
+test,CNN only (calibrated) acc,CNN only (calibrated) auc,Fusion (CNN + AE) acc,Fusion (CNN + AE) auc
+clean,0.84,0.918,0.838,0.919
+jpeg 90,0.826,0.912,0.828,0.913
+jpeg 70,0.818,0.905,0.821,0.905
+jpeg 50,0.806,0.896,0.807,0.897
+noise 5,0.739,0.891,0.75,0.891
+noise 10,0.724,0.869,0.738,0.871
+resize 64,0.678,0.871,0.684,0.873

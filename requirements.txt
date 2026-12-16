@@ -1,0 +1,11 @@
+# Pin tensorflow-cpu to the SAME version the training notebook printed (also stored in models/config.json),
+# for example: tensorflow-cpu==2.19.0
+tensorflow-cpu
+streamlit>=1.50
+numpy
+pillow
+scikit-learn
+joblib
+matplotlib
+pandas
+c2pa-python

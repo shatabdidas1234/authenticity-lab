@@ -1,0 +1,15 @@
+.venv/
+data/
+kaggle.json
+__pycache__/
+hero-bg.jpg
+samples/
+train.py
+train_multigen.py
+models/dcgan_fakes.npy
+models/models.zip
+models/clf_best.keras
+models/clf_dcgan_aug.keras
+models/generator.keras
+models/stage_ab_results.json
+models/plots/

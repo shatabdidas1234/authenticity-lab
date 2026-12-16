@@ -1,0 +1,689 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
+
+@property --angle {
+    syntax: "<angle>";
+    initial-value: 0deg;
+    inherits: false;
+}
+
+@property --pct {
+    syntax: "<integer>";
+    initial-value: 0;
+    inherits: false;
+}
+
+@keyframes rotateBorder {
+    to {
+        --angle: 360deg;
+    }
+}
+
+@keyframes fadeSlideUp {
+    from {
+        opacity: 0;
+        transform: translateY(24px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes countUp {
+    from {
+        --pct: 0;
+    }
+}
+
+html, body, [class*="css"], .stApp {
+    font-family: 'Inter', 'Segoe UI', sans-serif !important;
+    color: var(--text) !important;
+    transition: background 0.4s ease, color 0.4s ease, border-color 0.4s ease !important;
+}
+
+.stApp {
+    background: transparent !important;
+    position: relative;
+}
+.stApp::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background: var(--app-bg);
+    filter: var(--bg-filter);
+    transition: filter 0.4s ease, background 0.4s ease;
+}
+
+/* Transparent Streamlit header & containers so parallax bg shows through */
+header[data-testid="stHeader"] {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    pointer-events: none !important;
+}
+header[data-testid="stHeader"] button {
+    pointer-events: auto !important;
+}
+[data-testid="stAppViewContainer"],
+[data-testid="stMain"],
+section[data-testid="stMain"] > div {
+    position: relative;
+    z-index: 1;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+[data-testid="stToolbar"],
+[data-testid="stDecoration"],
+[data-testid="stHeaderActionElements"],
+.stMarkdown h1 a,
+h1 a,
+footer {
+    display: none !important;
+}
+
+/* Keep block-container transform-free so fixed taskbar stays pinned to viewport */
+.block-container {
+    max-width: 1080px !important;
+    width: calc(100% - 48px) !important;
+    margin: 0 auto !important;
+    padding: 92px 0 32px 0 !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+/* Floating top center pill-shaped glass taskbar */
+.st-key-floating_taskbar {
+    position: fixed !important;
+    top: 14px !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    z-index: 9999 !important;
+    width: min(520px, calc(100vw - 32px)) !important;
+    padding: 6px 16px !important;
+    border-radius: 999px !important;
+    background: var(--taskbar-bg) !important;
+    backdrop-filter: blur(14px) saturate(150%) !important;
+    -webkit-backdrop-filter: blur(14px) saturate(150%) !important;
+    border: 1px solid var(--taskbar-border) !important;
+    box-shadow: var(--taskbar-shadow) !important;
+    overflow: hidden !important;
+    transition: background 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease !important;
+}
+.st-key-floating_taskbar.scrolled {
+    background: var(--taskbar-scrolled-bg) !important;
+    box-shadow: var(--taskbar-scrolled-shadow) !important;
+}
+.taskbar-logo {
+    font-weight: 700;
+    font-size: 0.98rem;
+    letter-spacing: -0.015em;
+    color: var(--text) !important;
+    white-space: nowrap;
+    transition: color 0.4s ease;
+}
+
+/* Sliding theme toggle inside taskbar */
+.st-key-theme_toggle_wrap {
+    width: fit-content !important;
+    margin-left: auto !important;
+}
+.st-key-theme_toggle_wrap label {
+    display: flex !important;
+    align-items: center !important;
+    margin: 0 !important;
+    cursor: pointer !important;
+}
+.st-key-theme_toggle_wrap input:focus-visible + div,
+.st-key-theme_toggle_wrap [data-baseweb="checkbox"] > div:first-child:focus-within {
+    outline: none !important;
+    box-shadow: none !important;
+}
+.st-key-theme_toggle_wrap [data-baseweb="checkbox"] > div:first-child {
+    width: 48px !important;
+    height: 26px !important;
+    border-radius: 999px !important;
+    border: 1px solid var(--border) !important;
+    background: var(--toggle-track) !important;
+    transition: background 0.4s ease, border-color 0.4s ease !important;
+}
+.st-key-theme_toggle_wrap [data-baseweb="checkbox"] > div:first-child > div {
+    width: 20px !important;
+    height: 20px !important;
+    border-radius: 999px !important;
+    background: var(--thumb-bg) !important;
+    box-shadow: var(--thumb-shadow) !important;
+    transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+
+/* Main glass panel */
+.st-key-main_glass {
+    position: relative !important;
+    padding: 2.2rem 2.4rem !important;
+    background: var(--glass) !important;
+    backdrop-filter: var(--panel-blur) !important;
+    -webkit-backdrop-filter: var(--panel-blur) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 24px !important;
+    box-shadow: var(--glow) !important;
+    transition: background 0.4s ease, color 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease !important;
+    animation: fadeSlideUp 0.6s ease both;
+}
+
+/* Slowly rotating conic-gradient glowing border */
+.st-key-main_glass::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    padding: 1.5px;
+    border-radius: 24px;
+    background: var(--conic-border);
+    -webkit-mask: var(--mask-white) content-box, var(--mask-white);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+    animation: rotateBorder 14s linear infinite;
+}
+
+/* Sidebar glass panel sized to its content with 24px margin */
+[data-testid="stSidebar"] {
+    background: transparent !important;
+    border-right: none !important;
+    box-shadow: none !important;
+}
+[data-testid="stSidebar"] > div:nth-child(2) {
+    opacity: 0 !important;
+}
+[data-testid="stSidebar"] > div:first-child {
+    margin: 24px 0 24px 24px !important;
+    height: fit-content !important;
+    min-height: auto !important;
+    max-height: calc(100vh - 48px) !important;
+    background: var(--glass) !important;
+    backdrop-filter: var(--panel-blur) !important;
+    -webkit-backdrop-filter: var(--panel-blur) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 24px !important;
+    box-shadow: var(--glow) !important;
+    padding: 1.35rem 1.2rem !important;
+    transition: background 0.4s ease, color 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease !important;
+}
+[data-testid="stSidebar"] h2,
+[data-testid="stSidebar"] label,
+[data-testid="stSidebar"] p,
+[data-testid="stSidebar"] span {
+    color: var(--text) !important;
+    transition: color 0.4s ease !important;
+}
+
+/* Centered hero: eyebrow + large title + description */
+[data-testid="stMarkdownContainer"] p.lab-eyebrow,
+.lab-eyebrow {
+    font-family: 'JetBrains Mono', monospace !important;
+    font-size: 0.80rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.24em !important;
+    text-transform: uppercase !important;
+    text-align: center !important;
+    color: var(--eyebrow) !important;
+    margin: 0 0 0.55rem 0 !important;
+    transition: color 0.4s ease !important;
+}
+.lab-title {
+    font-size: clamp(2.8rem, 5.5vw, 5.5rem) !important;
+    font-weight: 800 !important;
+    letter-spacing: -0.03em !important;
+    text-align: center !important;
+    color: var(--text) !important;
+    margin: 0 0 0.65rem 0 !important;
+    line-height: 1.04 !important;
+    transition: color 0.4s ease !important;
+}
+[data-testid="stMarkdownContainer"] p.lab-sub,
+.lab-sub {
+    font-size: 0.98rem !important;
+    line-height: 1.55 !important;
+    text-align: center !important;
+    max-width: 48rem !important;
+    margin: 0 auto 1.75rem auto !important;
+    color: var(--muted) !important;
+    transition: color 0.4s ease !important;
+}
+
+/* Centered Glass Pill Tabs */
+[data-testid="stTabs"] > div:first-child,
+[data-testid="stTabs"] [role="tablist"],
+.stTabs [role="tablist"],
+.stTabs [data-baseweb="tab-list"] {
+    justify-content: center !important;
+    gap: 0.75rem !important;
+    background: transparent !important;
+    border-bottom: none !important;
+    box-shadow: none !important;
+    margin-bottom: 1.35rem !important;
+}
+[data-testid="stTabs"] [role="tablist"]::after,
+[data-testid="stTabs"] > div:first-child::after,
+.stTabs [data-baseweb="tab-highlight"],
+.stTabs [data-baseweb="tab-border"],
+.stTabs .react-aria-SelectionIndicator {
+    display: none !important;
+}
+.stTabs [data-testid="stTab"],
+.stTabs [role="tab"],
+.stTabs [data-baseweb="tab"] {
+    border-radius: 999px !important;
+    padding: 0.5rem 1.4rem !important;
+    font-size: 0.94rem !important;
+    font-weight: 600 !important;
+    color: var(--text) !important;
+    background: var(--tab-inactive-bg) !important;
+    backdrop-filter: var(--panel-blur) !important;
+    border: var(--tab-inactive-border) !important;
+    transition: all 0.3s ease !important;
+}
+.stTabs [data-testid="stTab"] p,
+.stTabs [role="tab"] p {
+    color: inherit !important;
+    margin: 0 !important;
+}
+.stTabs [data-testid="stTab"]:hover,
+.stTabs [role="tab"]:hover,
+.stTabs [data-baseweb="tab"]:hover {
+    border-color: var(--accent-teal) !important;
+    box-shadow: var(--tab-hover-glow) !important;
+}
+.stTabs [data-testid="stTab"][aria-selected="true"],
+.stTabs [role="tab"][aria-selected="true"],
+.stTabs [data-baseweb="tab"][aria-selected="true"] {
+    background: var(--tab-active-bg) !important;
+    border: 1px solid var(--tab-active-border) !important;
+    box-shadow: var(--tab-active-glow) !important;
+    color: var(--tab-active-text) !important;
+}
+.stTabs [data-testid="stTabPanel"],
+.stTabs [data-baseweb="tab-panel"] {
+    animation: fadeSlideUp 0.6s ease both;
+}
+
+/* Info banner glass card */
+.info-banner {
+    background: var(--banner-bg);
+    backdrop-filter: var(--panel-blur);
+    -webkit-backdrop-filter: var(--panel-blur);
+    border: 1px solid var(--banner-border);
+    border-radius: 18px;
+    padding: 1.05rem 1.35rem;
+    font-size: 0.98rem;
+    color: var(--text);
+    box-shadow: var(--banner-glow);
+    transition: background 0.4s ease, color 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease;
+    animation: fadeSlideUp 0.6s ease both;
+}
+
+/* Sidebar File Uploader */
+[data-testid="stFileUploaderDropzone"] {
+    background: var(--uploader-bg) !important;
+    backdrop-filter: var(--panel-blur) !important;
+    border: var(--uploader-border) !important;
+    border-radius: 16px !important;
+    padding: 1.1rem 0.9rem !important;
+    transition: background 0.4s ease, border-color 0.25s ease, box-shadow 0.25s ease !important;
+}
+[data-testid="stFileUploaderDropzone"]:hover {
+    border-color: var(--accent-teal) !important;
+    box-shadow: var(--uploader-hover-glow) !important;
+}
+[data-testid="stFileUploaderDropzone"] button,
+[data-testid="stFileUploaderDropzone"] button span,
+[data-testid="stFileUploaderDropzone"] button p {
+    color: var(--tab-active-text) !important;
+}
+[data-testid="stFileUploaderDropzone"] button {
+    background: var(--upload-btn-bg) !important;
+    border: none !important;
+    border-radius: 999px !important;
+    padding: 0.4rem 1.15rem !important;
+    font-weight: 600 !important;
+    box-shadow: var(--upload-btn-glow) !important;
+    transition: transform 0.2s ease, box-shadow 0.2s ease !important;
+}
+[data-testid="stFileUploaderDropzone"] button:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--upload-btn-hover-glow) !important;
+}
+[data-testid="stFileUploaderFile"] {
+    background: var(--glass) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 12px !important;
+    padding: 0.35rem 0.65rem !important;
+}
+
+/* Sidebar Upload / Camera glass pill radio switcher */
+[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] {
+    display: flex !important;
+    flex-direction: row !important;
+    gap: 0.5rem !important;
+    width: 100% !important;
+    margin-bottom: 0.6rem !important;
+}
+[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label {
+    flex: 1 1 0 !important;
+    display: flex !important;
+    justify-content: center !important;
+    align-items: center !important;
+    margin: 0 !important;
+    padding: 0.42rem 0.85rem !important;
+    border-radius: 999px !important;
+    background: var(--tab-inactive-bg) !important;
+    backdrop-filter: var(--panel-blur) !important;
+    border: var(--tab-inactive-border) !important;
+    color: var(--text) !important;
+    cursor: pointer !important;
+    transition: all 0.25s ease !important;
+}
+[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label > div:first-child:not(:has(p)),
+[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label > div > div:first-child:not(:has(p)) {
+    display: none !important;
+}
+[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label p {
+    font-size: 0.86rem !important;
+    font-weight: 600 !important;
+    margin: 0 !important;
+    color: inherit !important;
+}
+[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label:hover {
+    border-color: var(--accent-teal) !important;
+    box-shadow: var(--tab-hover-glow) !important;
+}
+[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) {
+    background: var(--tab-active-bg) !important;
+    border: 1px solid var(--tab-active-border) !important;
+    box-shadow: var(--tab-active-glow) !important;
+    color: var(--tab-active-text) !important;
+}
+[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) p,
+[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) span {
+    color: var(--tab-active-text) !important;
+}
+
+/* Sidebar Camera Input preview & Take photo pill button */
+[data-testid="stCameraInput"] video,
+[data-testid="stCameraInput"] img,
+[data-testid="stCameraInputWebcam"],
+[data-testid="stCameraInputWebcamComponent"] {
+    border-radius: 18px !important;
+    border: 1px solid var(--img-border) !important;
+    box-shadow: var(--img-shadow) !important;
+    overflow: hidden !important;
+}
+[data-testid="stCameraInputWebcamComponent"] > div {
+    background: var(--glass) !important;
+    border-radius: 18px !important;
+}
+[data-testid="stCameraInput"] button,
+[data-testid="stCameraInputButton"] {
+    background: var(--upload-btn-bg) !important;
+    color: var(--tab-active-text) !important;
+    border: none !important;
+    border-radius: 999px !important;
+    font-weight: 600 !important;
+    box-shadow: var(--upload-btn-glow) !important;
+    transition: transform 0.2s ease, box-shadow 0.2s ease !important;
+}
+[data-testid="stCameraInput"] button span,
+[data-testid="stCameraInput"] button p {
+    color: var(--tab-active-text) !important;
+}
+[data-testid="stCameraInput"] button:hover,
+[data-testid="stCameraInputButton"]:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--upload-btn-hover-glow) !important;
+}
+
+/* 4 Gradient Result Cards */
+.forensic-card {
+    border-radius: 20px;
+    border: 1px solid var(--card-border);
+    padding: 1.25rem 1.2rem;
+    min-height: 132px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: transform 0.3s ease, box-shadow 0.3s ease, background 0.4s ease;
+    animation: fadeSlideUp 0.6s ease both;
+}
+.forensic-card:hover {
+    transform: translateY(-6px);
+}
+.forensic-real {
+    background: var(--card-real);
+    box-shadow: var(--card-real-shadow);
+    color: var(--card-real-text);
+}
+.forensic-real:hover {
+    box-shadow: var(--card-real-hover-shadow);
+}
+.forensic-fake {
+    background: var(--card-fake);
+    box-shadow: var(--card-fake-shadow);
+    color: var(--card-fake-text);
+}
+.forensic-fake:hover {
+    box-shadow: var(--card-fake-hover-shadow);
+}
+.card-d0 { animation-delay: 0ms; }
+.card-d1 { animation-delay: 100ms; }
+.card-d2 { animation-delay: 200ms; }
+.card-d3 { animation-delay: 300ms; }
+
+.forensic-val {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: clamp(1.45rem, 2.2vw, 2.05rem);
+    font-weight: 700;
+    color: inherit;
+    text-shadow: var(--card-text-shadow);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+}
+.forensic-lbl {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: inherit;
+    opacity: 0.86;
+    text-shadow: var(--card-text-shadow);
+    margin-top: 0.75rem;
+}
+
+/* CSS-only confidence count-up */
+.count-up {
+    animation: countUp 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    counter-reset: pct var(--pct);
+}
+.count-up::after {
+    content: counter(pct) "%";
+}
+
+/* Heatmap strength glass slider card */
+.st-key-heatmap_slider_card {
+    background: var(--glass) !important;
+    backdrop-filter: var(--panel-blur) !important;
+    -webkit-backdrop-filter: var(--panel-blur) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 20px !important;
+    box-shadow: var(--glow) !important;
+    padding: 22px 28px !important;
+    margin: 1.1rem 0 1.25rem 0 !important;
+    transition: background 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease !important;
+    animation: fadeSlideUp 0.6s ease 0.2s both;
+}
+.st-key-heatmap_slider_card [data-testid="stWidgetLabel"] p {
+    font-size: 1.15rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.04em !important;
+    color: var(--text) !important;
+    margin-bottom: 0.85rem !important;
+}
+.st-key-heatmap_slider_card [data-testid="stSliderThumbValue"] {
+    font-family: 'JetBrains Mono', monospace !important;
+    font-size: 1.3rem !important;
+    font-weight: 700 !important;
+    color: var(--text) !important;
+}
+.st-key-heatmap_slider_card [data-baseweb="slider"] > div > div {
+    height: 10px !important;
+    border-radius: 999px !important;
+}
+.st-key-heatmap_slider_card [role="slider"] {
+    width: 28px !important;
+    height: 28px !important;
+    border-radius: 999px !important;
+    background: var(--upload-btn-bg) !important;
+    border: 2px solid var(--slider-thumb-border) !important;
+    box-shadow: var(--slider-thumb-glow) !important;
+    transition: transform 0.2s ease, box-shadow 0.2s ease !important;
+}
+.st-key-heatmap_slider_card [role="slider"]:hover {
+    transform: scale(1.06) !important;
+}
+.st-key-heatmap_slider_card [data-testid="stSliderTickBar"],
+.st-key-heatmap_slider_card [data-testid="stSliderTickBarMin"],
+.st-key-heatmap_slider_card [data-testid="stSliderTickBarMax"] {
+    font-size: 0.95rem !important;
+    font-family: 'JetBrains Mono', monospace !important;
+    color: var(--muted) !important;
+}
+
+/* Side-by-side custom HTML images: zero wrapper chrome, glowing border directly on img */
+.stElementContainer:has(.img-frame),
+.stMarkdown:has(.img-frame),
+.img-frame {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+.img-frame {
+    animation: fadeSlideUp 0.6s ease both;
+}
+.frame-d0 { animation-delay: 250ms; }
+.frame-d1 { animation-delay: 350ms; }
+
+.img-frame img {
+    width: clamp(240px, 60%, 340px);
+    aspect-ratio: 1 / 1;
+    object-fit: cover;
+    height: auto;
+    margin: 0 auto;
+    padding: 0;
+    display: block;
+    border-radius: 16px;
+    border: 1px solid var(--img-border);
+    box-shadow: var(--img-shadow);
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+.img-frame:hover img,
+.img-frame img:hover {
+    transform: scale(1.03);
+    box-shadow: var(--img-hover-shadow);
+}
+
+/* Forensic metadata strip & report download buttons */
+.meta-strip {
+    margin-top: 1.15rem;
+    margin-bottom: 0.9rem;
+    padding: 1rem 1.25rem;
+    background: var(--banner-bg);
+    backdrop-filter: var(--panel-blur);
+    -webkit-backdrop-filter: var(--panel-blur);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    box-shadow: var(--glow);
+    transition: background 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease;
+    animation: fadeSlideUp 0.6s ease 0.4s both;
+}
+.meta-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.9rem;
+}
+@media (max-width: 768px) {
+    .meta-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+.meta-item-lbl {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--eyebrow);
+    margin-bottom: 0.25rem;
+}
+.meta-item-val {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.84rem;
+    font-weight: 500;
+    color: var(--text);
+    word-break: break-word;
+}
+.meta-flag-ai {
+    color: var(--tab-active-text);
+    background: var(--tab-active-bg);
+    padding: 0.14rem 0.55rem;
+    border-radius: 999px;
+    display: inline-block;
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+[data-testid="stDownloadButton"] button {
+    width: 100% !important;
+    border-radius: 999px !important;
+    padding: 0.55rem 1.2rem !important;
+    font-size: 0.88rem !important;
+    font-weight: 600 !important;
+    color: var(--text) !important;
+    background: var(--glass) !important;
+    backdrop-filter: var(--panel-blur) !important;
+    border: 1px solid var(--border) !important;
+    box-shadow: var(--glow) !important;
+    transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease !important;
+}
+[data-testid="stDownloadButton"] button:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent-teal) !important;
+    box-shadow: var(--tab-hover-glow) !important;
+}
+
+/* Sliders, tables, and robustness images */
+[data-testid="stSlider"] label p,
+[data-testid="stMarkdownContainer"] p,
+[data-testid="stTable"] td,
+[data-testid="stTable"] th,
+[data-testid="stImageCaption"] {
+    color: var(--text) !important;
+    transition: color 0.4s ease !important;
+}
+[data-testid="stTable"] table {
+    background: var(--glass) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 16px !important;
+    overflow: hidden !important;
+}
+[data-testid="stImage"] img {
+    border-radius: 16px !important;
+    border: 1px solid var(--border) !important;
+}
