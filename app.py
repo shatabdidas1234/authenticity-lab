@@ -11,6 +11,7 @@ import html
 import io
 import json
 import os
+from string import Template
 
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 
@@ -33,6 +34,8 @@ MODEL_DIR = os.environ.get("MODEL_DIR", "models")
 BG_DARK_PATH = os.path.join(BASE_DIR, "assets", "bg_dark.jpg")
 BG_LIGHT_PATH = os.path.join(BASE_DIR, "assets", "bg_light.jpg")
 CSS_PATH = os.path.join(BASE_DIR, "styles.css")
+REPORT_TMPL_PATH = os.path.join(BASE_DIR, "templates", "report.html")
+JS_PATH = os.path.join(BASE_DIR, "assets", "taskbar.js")
 
 st.set_page_config(page_title="Authenticity Lab", page_icon="🔍", layout="wide")
 
@@ -446,51 +449,26 @@ def build_case_report(meta: dict, res_dict: dict, verdict_text: str, conf_pct: i
         for k, v in list(meta["exif"].items())[:25]
     ) or "<tr><td colspan='2'>No EXIF tags present (stripped or not embedded).</td></tr>"
 
-    html_str = f"""<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8"/>
-<title>Authenticity Lab Report - {html.escape(meta['filename'])}</title>
-<style>
-  body {{ font-family: Inter, Segoe UI, sans-serif; background:#050a19; color:#f8fafc; margin:0; padding:32px; }}
-  .wrap {{ max-width:900px; margin:0 auto; background:#0b1428; border:1px solid rgba(255,255,255,0.2); border-radius:20px; padding:28px; }}
-  h1 {{ margin:0 0 4px 0; font-size:26px; }}
-  .eyebrow {{ color:#06b6d4; font-family:monospace; font-size:12px; letter-spacing:0.18em; text-transform:uppercase; }}
-  .meta {{ color:#cbd5e1; font-size:13px; margin-bottom:20px; font-family:monospace; }}
-  .cards {{ display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:22px; }}
-  .card {{ background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.2); border-radius:14px; padding:14px; }}
-  .val {{ font-family:monospace; font-size:20px; font-weight:700; }}
-  .lbl {{ font-size:11px; letter-spacing:0.12em; text-transform:uppercase; color:#94a3b8; margin-top:6px; }}
-  .imgs {{ display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:22px; }}
-  .imgs div {{ background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.18); border-radius:14px; padding:14px; text-align:center; }}
-  .imgs img {{ width:240px; border-radius:12px; border:1px solid rgba(255,255,255,0.45); }}
-  table {{ width:100%; border-collapse:collapse; font-family:monospace; font-size:12px; margin-top:8px; }}
-  td {{ border-bottom:1px solid rgba(255,255,255,0.12); padding:6px 8px; vertical-align:top; }}
-  .note {{ margin-top:18px; font-size:12px; color:#94a3b8; }}
-</style>
-</head>
-<body>
-<div class="wrap">
-  <div class="eyebrow">Authenticity Lab &middot; Forensic Case Report</div>
-  <h1>{html.escape(meta['filename'])}</h1>
-  <div class="meta">Generated: {ts} &middot; {meta['dimensions']} ({meta['format']}, {meta['size_bytes']:,} bytes)<br/>SHA-256: {meta['sha256']}</div>
-  <div class="cards">
-    <div class="card"><div class="val">{html.escape(verdict_text)}</div><div class="lbl">Verdict</div></div>
-    <div class="card"><div class="val">{conf_pct}%</div><div class="lbl">Confidence</div></div>
-    <div class="card"><div class="val">{res_dict['p_cnn']*100:.0f}%</div><div class="lbl">Classifier Score</div></div>
-    <div class="card"><div class="val">{res_dict['mean_err']:.4f}</div><div class="lbl">Autoencoder Error</div></div>
-  </div>
-  <div class="imgs">
-    <div>{cam_tag}<div class="lbl">Grad-CAM Attention</div></div>
-    <div><img src="data:image/png;base64,{err_b64}" alt="AE Error"/><div class="lbl">Autoencoder Error Map</div></div>
-  </div>
-  <h3>Metadata &amp; Provenance</h3>
-  <div class="meta">Summary: {html.escape(meta['provenance'])} &middot; C2PA: {html.escape(meta['c2pa']['status'])}</div>
-  <table>{exif_rows}</table>
-  <p class="note">{html.escape(payload['note'])}</p>
-</div>
-</body>
-</html>"""
+    with open(REPORT_TMPL_PATH, "r", encoding="utf-8") as f:
+        tmpl = Template(f.read())
+    html_str = tmpl.safe_substitute(
+        filename=html.escape(meta["filename"]),
+        ts=ts,
+        dimensions=meta["dimensions"],
+        format=meta["format"],
+        size_bytes=f"{meta['size_bytes']:,}",
+        sha256=meta["sha256"],
+        verdict=html.escape(verdict_text),
+        conf_pct=conf_pct,
+        cnn_pct=f"{res_dict['p_cnn']*100:.0f}",
+        ae_err=f"{res_dict['mean_err']:.4f}",
+        cam_tag=cam_tag,
+        err_b64=err_b64,
+        provenance=html.escape(meta["provenance"]),
+        c2pa_status=html.escape(meta["c2pa"]["status"]),
+        exif_rows=exif_rows,
+        note=html.escape(payload["note"]),
+    )
     return json_str, html_str
 
 
@@ -503,28 +481,9 @@ with st.container(key="floating_taskbar", horizontal=True, wrap=False, vertical_
             st.session_state.dark = toggled
             st.rerun()
 
-components.html(
-    """
-<script>
-(function() {
-  const doc = window.parent.document;
-  const win = window.parent;
-  function updateScroll() {
-    const bar = doc.querySelector('.st-key-floating_taskbar');
-    if (!bar) return;
-    const scroller = doc.querySelector('[data-testid="stMain"]') || doc.querySelector('[data-testid="stAppViewContainer"]');
-    const y = Math.max(win.scrollY || 0, doc.documentElement.scrollTop || 0, scroller ? scroller.scrollTop : 0);
-    bar.classList.toggle('scrolled', y > 20);
-  }
-  win.addEventListener('scroll', updateScroll, { passive: true });
-  const scroller = doc.querySelector('[data-testid="stMain"]') || doc.querySelector('[data-testid="stAppViewContainer"]');
-  if (scroller) scroller.addEventListener('scroll', updateScroll, { passive: true });
-  updateScroll();
-})();
-</script>
-""",
-    height=0,
-)
+if os.path.exists(JS_PATH):
+    with open(JS_PATH, "r", encoding="utf-8") as f:
+        components.html(f"<script>\n{f.read()}\n</script>", height=0)
 
 
 # --------------------------------------------------------------------------- main glass panel

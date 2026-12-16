@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>Authenticity Lab Report - ${filename}</title>
+<style>
+  body { font-family: Inter, Segoe UI, sans-serif; background:#050a19; color:#f8fafc; margin:0; padding:32px; }
+  .wrap { max-width:900px; margin:0 auto; background:#0b1428; border:1px solid rgba(255,255,255,0.2); border-radius:20px; padding:28px; }
+  h1 { margin:0 0 4px 0; font-size:26px; }
+  .eyebrow { color:#06b6d4; font-family:monospace; font-size:12px; letter-spacing:0.18em; text-transform:uppercase; }
+  .meta { color:#cbd5e1; font-size:13px; margin-bottom:20px; font-family:monospace; }
+  .cards { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:22px; }
+  .card { background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.2); border-radius:14px; padding:14px; }
+  .val { font-family:monospace; font-size:20px; font-weight:700; }
+  .lbl { font-size:11px; letter-spacing:0.12em; text-transform:uppercase; color:#94a3b8; margin-top:6px; }
+  .imgs { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:22px; }
+  .imgs div { background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.18); border-radius:14px; padding:14px; text-align:center; }
+  .imgs img { width:240px; border-radius:12px; border:1px solid rgba(255,255,255,0.45); }
+  table { width:100%; border-collapse:collapse; font-family:monospace; font-size:12px; margin-top:8px; }
+  td { border-bottom:1px solid rgba(255,255,255,0.12); padding:6px 8px; vertical-align:top; }
+  .note { margin-top:18px; font-size:12px; color:#94a3b8; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="eyebrow">Authenticity Lab &middot; Forensic Case Report</div>
+  <h1>${filename}</h1>
+  <div class="meta">Generated: ${ts} &middot; ${dimensions} (${format}, ${size_bytes} bytes)<br/>SHA-256: ${sha256}</div>
+  <div class="cards">
+    <div class="card"><div class="val">${verdict}</div><div class="lbl">Verdict</div></div>
+    <div class="card"><div class="val">${conf_pct}%</div><div class="lbl">Confidence</div></div>
+    <div class="card"><div class="val">${cnn_pct}%</div><div class="lbl">Classifier Score</div></div>
+    <div class="card"><div class="val">${ae_err}</div><div class="lbl">Autoencoder Error</div></div>
+  </div>
+  <div class="imgs">
+    <div>${cam_tag}<div class="lbl">Grad-CAM Attention</div></div>
+    <div><img src="data:image/png;base64,${err_b64}" alt="AE Error"/><div class="lbl">Autoencoder Error Map</div></div>
+  </div>
+  <h3>Metadata &amp; Provenance</h3>
+  <div class="meta">Summary: ${provenance} &middot; C2PA: ${c2pa_status}</div>
+  <table>${exif_rows}</table>
+  <p class="note">${note}</p>
+</div>
+</body>
+</html>
