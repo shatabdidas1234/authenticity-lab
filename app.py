@@ -11,6 +11,7 @@ import html
 import io
 import json
 import os
+import re
 from string import Template
 
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
@@ -28,6 +29,13 @@ try:
     import c2pa
 except Exception:
     c2pa = None
+
+try:
+    import onnxruntime as ort
+    from huggingface_hub import hf_hub_download
+except Exception:
+    ort = None
+    hf_hub_download = None
 
 try:
     from streamlit_back_camera_input import back_camera_input
@@ -215,6 +223,22 @@ inject_styles(st.session_state.dark)
 
 
 # --------------------------------------------------------------------------- models
+@st.cache_resource(show_spinner="Loading modern ViT detector...")
+def load_modern_detector():
+    if ort is None or hf_hub_download is None:
+        return None
+    try:
+        so = ort.SessionOptions()
+        so.log_severity_level = 3
+        model_path = hf_hub_download(
+            repo_id="neilxxx/ai-vs-human-SigLIP-ONNX",
+            filename="onnx/model.onnx",
+        )
+        return ort.InferenceSession(model_path, sess_options=so, providers=["CPUExecutionProvider"])
+    except Exception:
+        return None
+
+
 @st.cache_resource(show_spinner="Loading models...")
 def load_resources():
     cfg = json.load(open(os.path.join(MODEL_DIR, "config.json")))
@@ -224,7 +248,8 @@ def load_resources():
     base = next(l for l in clf.layers if isinstance(l, tf.keras.Model) and "efficientnet" in l.name.lower())
     head = clf.get_layer("head")
     feat_model = tf.keras.Model(base.input, [base.get_layer("top_conv").output, base.output])
-    return cfg, clf, ae, fusion, feat_model, head
+    modern_sess = load_modern_detector()
+    return cfg, clf, ae, fusion, feat_model, head, modern_sess
 
 
 def sigmoid(v):
@@ -251,17 +276,63 @@ def gradcam(img, feat_model, head, size):
     return tf.image.resize(cam[..., None], (size, size)).numpy()[..., 0]
 
 
-def analyze(img, res):
-    cfg, clf, ae, fusion, feat_model, head = res
+def predict_modern_ai(pil_img, sess):
+    """Run SigLIP2 ONNX detector (trained on modern GPT-4o / Imagen / Flux / Midjourney vs photos)."""
+    if pil_img is None or sess is None:
+        return None
+    im = pil_img.convert("RGB").resize((224, 224), Image.Resampling.BILINEAR)
+    arr = (np.asarray(im, dtype="float32") / 255.0 - 0.5) / 0.5
+    x = np.transpose(arr, (2, 0, 1))[None, ...]
+    inp_name = sess.get_inputs()[0].name
+    logits = sess.run(None, {inp_name: x})[0][0].astype("float32")
+    e = np.exp(logits - np.max(logits))
+    return float((e / e.sum())[0])  # index 0 = ai
+
+
+def analyze(img, res, pil_img=None, meta=None):
+    cfg, clf, ae, fusion, feat_model, head = res[:6]
+    modern_sess = res[6] if len(res) > 6 else None
+
     x = img[None].astype("float32")
     logit = float(clf(x, training=False).numpy()[0, 0])
     rec = ae(x, training=False).numpy()[0]
     err = np.abs(img / 255.0 - rec).mean(-1)
     mean_err, p95 = float(err.mean()), float(np.percentile(err, 95))
     feats = np.array([[logit, mean_err, p95]])
+    p_cnn_raw = float(sigmoid(logit))
+    p_tf = float(fusion.predict_proba(feats)[0, 1])
+
+    p_sig = predict_modern_ai(pil_img, modern_sess)
+    if p_sig is not None:
+        # Preserve legacy StyleGAN/GRAVEX precision while catching modern ChatGPT/Gemini/Meta outputs.
+        p_visual = max(p_tf, 0.35 * p_tf + 0.65 * p_sig)
+        p_cnn_display = max(p_cnn_raw, p_sig) if p_sig >= 0.70 else max(p_cnn_raw, 0.35 * p_cnn_raw + 0.65 * p_sig)
+    else:
+        p_visual = p_tf
+        p_cnn_display = p_cnn_raw
+
+    provenance_boosted = False
+    p_fused = p_visual
+    if meta and meta.get("provenance_is_ai"):
+        floor = 0.96 if (meta["c2pa"]["present"] and meta["ai_tags_detected"]) else 0.92
+        if floor > p_fused:
+            p_fused = floor
+            provenance_boosted = True
+
     out = dict(
-        logit=logit, p_cnn=float(sigmoid(logit)), mean_err=mean_err, p95=p95, feats=feats,
-        p_fused=float(fusion.predict_proba(feats)[0, 1]), rec=rec, err=err,
+        logit=logit,
+        p_cnn=p_cnn_display,
+        p_cnn_raw=p_cnn_raw,
+        p_tf=p_tf,
+        p_sig=p_sig,
+        p_visual=p_visual,
+        provenance_boosted=provenance_boosted,
+        mean_err=mean_err,
+        p95=p95,
+        feats=feats,
+        p_fused=p_fused,
+        rec=rec,
+        err=err,
     )
     z = (mean_err - cfg["ae_real_mean"]) / max(cfg["ae_real_std"], 1e-8)
     out["ae_z"] = float(z)
@@ -291,7 +362,8 @@ def rescore_variant(pil_img, size, res, jpeg_quality=None, noise_sigma=0):
     if noise_sigma > 0:
         noise = np.random.default_rng(0).normal(0, noise_sigma, arr.shape)
         arr = np.clip(arr.astype("float32") + noise, 0, 255).round().astype("uint8")
-    return arr, analyze(arr, res)
+    pil_variant = Image.fromarray(arr) if noise_sigma > 0 else img
+    return arr, analyze(arr, res, pil_img=pil_variant)
 
 
 AI_META_SIGNATURES = (
@@ -299,22 +371,114 @@ AI_META_SIGNATURES = (
     "comfyui",
     "automatic1111",
     "midjourney",
+    "chatgpt",
+    "openai",
     "dall-e",
     "dall·e",
+    "gpt-4o",
+    "gpt-image",
+    "made with google ai",
+    "google generative ai",
+    "google c2pa",
+    "synthid",
+    "gemini",
+    "imagen",
+    "meta ai",
+    "imagined with ai",
+    "generated with meta ai",
+    "imagine with meta",
     "adobe firefly",
     "firefly",
-    "imagen",
+    "bing image creator",
+    "microsoft designer",
+    "black forest labs",
+    "flux.1",
+    "ideogram",
     "invokeai",
     "novelai",
     "leonardo",
+    "civitai",
+    "compositewithtrainedalgorithmicmedia",
     "trainedalgorithmicmedia",
+    "digitalalgorithmicmedia",
     "ai generated",
     "ai-generated",
 )
 
 
+def _decode_meta_val(val) -> str:
+    if isinstance(val, bytes):
+        for prefix in (b"ASCII\x00\x00\x00", b"UNICODE\x00", b"JIS\x00\x00\x00\x00\x00"):
+            if val.startswith(prefix):
+                val = val[len(prefix):]
+                break
+        txt = val.decode("utf-8", errors="ignore").replace("\x00", "").strip()
+        if not txt:
+            txt = val.decode("latin-1", errors="ignore").replace("\x00", "").strip()
+        return txt[:400]
+    return str(val).replace("\x00", "").strip()[:400]
+
+
+def _flatten_nested(obj, prefix: str = "", out: dict | None = None) -> dict:
+    if out is None:
+        out = {}
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            key = f"{prefix}.{k}" if prefix else str(k)
+            _flatten_nested(v, key, out)
+    elif isinstance(obj, (list, tuple)):
+        for i, v in enumerate(obj):
+            _flatten_nested(v, f"{prefix}[{i}]", out)
+    elif obj is not None:
+        val = _decode_meta_val(obj)
+        if val:
+            out[prefix] = val
+    return out
+
+
+def _detect_prominent_ai_source(text: str, c2pa_text: str, has_algo_source: bool, c2pa_present: bool) -> tuple[str | None, str | None]:
+    """Identify prominent AI generators from metadata without false-triggering on real camera makers."""
+    combined = f"{c2pa_text} {text}".lower()
+    src_chan = "C2PA" if c2pa_text else "XMP/IPTC"
+
+    def _chan(needle_list):
+        c2_low = c2pa_text.lower()
+        return "C2PA" if any(n in c2_low for n in needle_list) else src_chan
+
+    rules = [
+        ("ChatGPT / OpenAI", ("chatgpt", "openai", "gpt-4o", "gpt-image", "dall-e", "dall·e")),
+        ("Google Gemini / Imagen", ("google generative ai", "made with google ai", "google c2pa", "google ai", "gemini", "imagen", "synthid")),
+        ("Meta AI", ("meta ai", "imagined with ai", "generated with meta ai", "imagine with meta")),
+        ("Adobe Firefly", ("adobe firefly", "firefly")),
+        ("Microsoft Designer / Bing AI", ("bing image creator", "microsoft designer")),
+        ("Midjourney", ("midjourney",)),
+        ("xAI Grok", ("xai",)),
+        ("Black Forest Labs / FLUX", ("black forest labs", "flux.1", "flux dev", "flux pro", "flux schnell")),
+        ("Stable Diffusion / ComfyUI", ("comfyui", "automatic1111", "stable diffusion", "invokeai", "novelai", "civitai")),
+        ("Ideogram", ("ideogram",)),
+        ("Leonardo AI", ("leonardo.ai", "leonardo")),
+    ]
+    for label, needles in rules:
+        if any(n in combined for n in needles):
+            return label, _chan(needles)
+
+    # Secondary issuer checks gated on algorithmic provenance so Pixel/Sony/Adobe cameras stay clean.
+    if has_algo_source or c2pa_present:
+        c2_low = c2pa_text.lower()
+        if ("google llc" in c2_low or "google media processing" in c2_low) and has_algo_source:
+            return "Google Gemini / Imagen", "C2PA"
+        if ("meta platforms" in combined or "facebook" in combined or "instagram" in combined) and has_algo_source:
+            return "Meta AI", "C2PA" if "meta" in c2_low else "XMP/IPTC"
+        if "microsoft" in c2_low and has_algo_source:
+            return "Microsoft Designer / Bing AI", "C2PA"
+        if "grok" in combined:
+            return "xAI Grok", src_chan
+
+    return None, None
+
+
 def inspect_metadata(raw_bytes: bytes, pil_img: Image.Image, filename: str) -> dict:
-    """Inspect EXIF, PNG/XMP text chunks, and C2PA Content Credentials."""
+    """Inspect EXIF (incl. SubIFDs), XMP, IPTC/APP segments, PNG chunks, and full C2PA store."""
     sha256 = hashlib.sha256(raw_bytes).hexdigest()
     fmt = (pil_img.format or "JPEG").upper()
     mime = {"JPEG": "image/jpeg", "JPG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}.get(
@@ -326,69 +490,180 @@ def inspect_metadata(raw_bytes: bytes, pil_img: Image.Image, filename: str) -> d
         raw_exif = pil_img.getexif()
         for tag_id, val in raw_exif.items():
             name = ExifTags.TAGS.get(tag_id, str(tag_id))
-            exif_map[str(name)] = str(val)[:200]
+            decoded = _decode_meta_val(val)
+            if decoded:
+                exif_map[str(name)] = decoded
+        for ifd_enum in (ExifTags.IFD.Exif, ExifTags.IFD.GPSInfo, ExifTags.IFD.Interop):
+            try:
+                sub = raw_exif.get_ifd(ifd_enum)
+                for tag_id, val in sub.items():
+                    name = ExifTags.TAGS.get(tag_id, str(tag_id))
+                    decoded = _decode_meta_val(val)
+                    if decoded and str(name) not in exif_map:
+                        exif_map[str(name)] = decoded
+            except Exception:
+                pass
     except Exception:
         pass
 
     text_chunks = {}
     for k, v in (pil_img.info or {}).items():
         if isinstance(v, (str, int, float)):
-            text_chunks[str(k)] = str(v)[:300]
+            text_chunks[str(k)] = str(v)[:400]
         elif isinstance(v, bytes):
-            try:
-                decoded = v.decode("utf-8", errors="ignore")
-                if decoded.strip():
-                    text_chunks[str(k)] = decoded[:300]
-            except Exception:
-                pass
+            decoded = _decode_meta_val(v)
+            if decoded:
+                text_chunks[str(k)] = decoded
 
-    # Scan combined metadata text for known AI generator tags
-    searchable = " ".join(
-        list(exif_map.values())
-        + list(text_chunks.keys())
-        + list(text_chunks.values())
-    ).lower()
-    ai_hits = [sig for sig in AI_META_SIGNATURES if sig in searchable]
+    # Extract parsed XMP via Pillow (defusedxml) + JPEG/WEBP XMP/IPTC/COM container segments
+    xmp_map = {}
+    try:
+        xmp_raw = pil_img.getxmp()
+        if xmp_raw:
+            _flatten_nested(xmp_raw, "xmp", xmp_map)
+    except Exception:
+        pass
 
-    # C2PA Content Credentials check
-    c2pa_info = {"present": False, "status": "Not embedded", "generator": None, "digital_source": None}
-    if c2pa is not None:
+    for idx, seg in enumerate(getattr(pil_img, "applist", []) or []):
         try:
-            with c2pa.Reader(mime, io.BytesIO(raw_bytes)) as reader:
-                manifest = reader.get_active_manifest()
-                val_state = reader.get_validation_state()
-                c2pa_info["present"] = True
-                c2pa_info["status"] = f"Present ({val_state})"
-                if isinstance(manifest, dict):
-                    gen = manifest.get("claim_generator_info") or manifest.get("claim_generator")
-                    if isinstance(gen, list) and gen:
-                        c2pa_info["generator"] = gen[0].get("name") if isinstance(gen[0], dict) else str(gen[0])
-                    elif isinstance(gen, str):
-                        c2pa_info["generator"] = gen
-                    actions = []
-                    for a in manifest.get("assertions", []):
-                        if isinstance(a, dict) and "actions" in str(a.get("label", "")):
-                            actions.append(json.dumps(a.get("data", {})))
-                    joined_actions = " ".join(actions).lower()
-                    if "trainedalgorithmicmedia" in joined_actions:
-                        c2pa_info["digital_source"] = "trainedAlgorithmicMedia"
-                        if "c2pa:trainedAlgorithmicMedia" not in ai_hits:
-                            ai_hits.append("c2pa:trainedAlgorithmicMedia")
+            marker, payload = seg
+            if marker in ("APP1", "APP13", "COM") and payload:
+                s = payload.decode("utf-8", errors="ignore")
+                if not s.strip():
+                    s = payload.decode("latin-1", errors="ignore")
+                # Keep readable metadata tokens (XMP XML / IPTC strings / comments)
+                cleaned = re.sub(r"[^\x20-\x7E]+", " ", s).strip()
+                if len(cleaned) >= 4:
+                    text_chunks[f"{marker}_{idx}"] = cleaned[:600]
         except Exception:
             pass
 
+    for m_idx, m in enumerate(re.finditer(rb"<x:xmpmeta\b.*?</x:xmpmeta>", raw_bytes, flags=re.S | re.I)):
+        if m_idx >= 3:
+            break
+        xml_txt = m.group(0).decode("utf-8", errors="ignore")
+        plain_txt = re.sub(r"<[^>]+>", " ", xml_txt)
+        plain_txt = re.sub(r"\s+", " ", plain_txt).strip()
+        if plain_txt:
+            xmp_map[f"raw_xmp_{m_idx}"] = plain_txt[:800]
+
+    # Full C2PA Content Credentials check (active + ingredient manifests)
+    c2pa_info = {
+        "present": False,
+        "status": "Not embedded",
+        "generator": None,
+        "issuer": None,
+        "digital_source": None,
+        "validation_state": None,
+    }
+    c2pa_searchable = ""
+    if c2pa is not None:
+        reader = None
+        try:
+            reader = c2pa.Reader(mime, io.BytesIO(raw_bytes))
+        except Exception:
+            try:
+                reader = c2pa.Reader(io.BytesIO(raw_bytes))
+            except Exception:
+                reader = None
+        if reader is not None:
+            try:
+                with reader:
+                    val_state = reader.get_validation_state() or "embedded"
+                    store = json.loads(reader.json())
+                    c2pa_info["present"] = True
+                    c2pa_info["validation_state"] = val_state
+                    c2pa_searchable = json.dumps(store).lower()
+
+                    active_id = store.get("active_manifest")
+                    manifests = store.get("manifests", {}) if isinstance(store, dict) else {}
+                    ordered = []
+                    if active_id and active_id in manifests:
+                        ordered.append(manifests[active_id])
+                    for k, m in manifests.items():
+                        if k != active_id:
+                            ordered.append(m)
+
+                    gens, issuers, algo_sources = [], [], []
+                    for m in ordered:
+                        if not isinstance(m, dict):
+                            continue
+                        gi = m.get("claim_generator_info") or m.get("claim_generator")
+                        if isinstance(gi, list):
+                            for item in gi:
+                                name = item.get("name") if isinstance(item, dict) else str(item)
+                                if name and name not in gens:
+                                    gens.append(name)
+                        elif isinstance(gi, str) and gi not in gens:
+                            gens.append(gi)
+                        sig = m.get("signature_info") or {}
+                        if isinstance(sig, dict):
+                            iss = sig.get("issuer") or sig.get("common_name")
+                            if iss and iss not in issuers:
+                                issuers.append(str(iss))
+                        for a in m.get("assertions", []):
+                            if isinstance(a, dict):
+                                a_str = json.dumps(a.get("data", {}))
+                                for ds in ("trainedAlgorithmicMedia", "compositeWithTrainedAlgorithmicMedia", "algorithmicMedia"):
+                                    if ds.lower() in a_str.lower() and ds not in algo_sources:
+                                        algo_sources.append(ds)
+
+                    c2pa_info["generator"] = gens[0] if gens else None
+                    c2pa_info["issuer"] = issuers[0] if issuers else None
+                    if algo_sources:
+                        c2pa_info["digital_source"] = algo_sources[0]
+                    elif "trainedalgorithmicmedia" in c2pa_searchable:
+                        c2pa_info["digital_source"] = "trainedAlgorithmicMedia"
+
+                    authority = c2pa_info["issuer"] or c2pa_info["generator"]
+                    c2pa_info["status"] = f"Present ({val_state}) · {authority}" if authority else f"Present ({val_state})"
+            except Exception:
+                pass
+
+    non_c2pa_searchable = " ".join(
+        list(exif_map.values())
+        + list(text_chunks.keys())
+        + list(text_chunks.values())
+        + list(xmp_map.values())
+    ).lower()
+    full_searchable = f"{non_c2pa_searchable} {c2pa_searchable}".strip()
+
+    ai_hits = [sig for sig in AI_META_SIGNATURES if sig in full_searchable]
+    has_algo_source = bool(
+        c2pa_info["digital_source"]
+        or any(t in full_searchable for t in ("trainedalgorithmicmedia", "compositewithtrainedalgorithmicmedia", "digitalalgorithmicmedia"))
+    )
+    if c2pa_info["digital_source"] and f"c2pa:{c2pa_info['digital_source']}" not in ai_hits:
+        ai_hits.insert(0, f"c2pa:{c2pa_info['digital_source']}")
+
+    prominent_source, source_channel = _detect_prominent_ai_source(
+        non_c2pa_searchable, c2pa_searchable, has_algo_source, c2pa_info["present"]
+    )
+
     cam_make = exif_map.get("Make", "").strip()
     cam_model = exif_map.get("Model", "").strip()
-    camera = " ".join(p for p in (cam_make, cam_model) if p)
+    if cam_make and cam_model and cam_model.lower().startswith(cam_make.lower()):
+        camera = cam_model
+    else:
+        camera = " ".join(p for p in (cam_make, cam_model) if p)
 
-    if c2pa_info["present"] and c2pa_info["digital_source"] == "trainedAlgorithmicMedia":
-        provenance = "C2PA AI-generated manifest"
+    software = (
+        exif_map.get("Software")
+        or text_chunks.get("Software")
+        or next((v for k, v in xmp_map.items() if k.endswith(("CreatorTool", "Credit", "Software"))), None)
+    )
+
+    provenance_is_ai = bool(prominent_source or has_algo_source or ai_hits)
+    if prominent_source:
+        provenance = f"AI: {prominent_source} ({source_channel})"
+    elif has_algo_source:
+        provenance = f"AI: C2PA / IPTC ({c2pa_info['digital_source'] or 'trainedAlgorithmicMedia'})"
     elif ai_hits:
         provenance = f"AI tag: {ai_hits[0]}"
     elif camera:
         provenance = f"Camera EXIF: {camera}"
-    elif exif_map:
-        provenance = f"Partial EXIF ({len(exif_map)} tags)"
+    elif exif_map or xmp_map:
+        provenance = f"Partial EXIF/XMP ({len(exif_map) + len(xmp_map)} tags)"
     else:
         provenance = "No EXIF / stripped"
 
@@ -399,11 +674,14 @@ def inspect_metadata(raw_bytes: bytes, pil_img: Image.Image, filename: str) -> d
         "size_bytes": len(raw_bytes),
         "sha256": sha256,
         "provenance": provenance,
+        "provenance_is_ai": provenance_is_ai,
+        "prominent_source": prominent_source,
         "ai_tags_detected": ai_hits,
         "camera": camera or None,
-        "software": exif_map.get("Software") or text_chunks.get("Software"),
+        "software": software,
         "exif_count": len(exif_map),
         "exif": exif_map,
+        "xmp": xmp_map,
         "text_chunks": text_chunks,
         "c2pa": c2pa_info,
     }
@@ -427,6 +705,10 @@ def build_case_report(meta: dict, res_dict: dict, verdict_text: str, conf_pct: i
             "confidence_pct": conf_pct,
             "fused_ai_probability": round(float(res_dict["p_fused"]), 4),
             "classifier_ai_probability": round(float(res_dict["p_cnn"]), 4),
+            "efficientnet_ai_probability": round(float(res_dict.get("p_cnn_raw", res_dict["p_cnn"])), 4),
+            "siglip_vit_ai_probability": round(float(res_dict["p_sig"]), 4) if res_dict.get("p_sig") is not None else None,
+            "tf_fusion_ai_probability": round(float(res_dict.get("p_tf", res_dict["p_fused"])), 4),
+            "provenance_verified_boost": bool(res_dict.get("provenance_boosted", False)),
             "autoencoder_mean_error": round(float(res_dict["mean_err"]), 5),
             "autoencoder_p95_error": round(float(res_dict["p95"]), 5),
             "autoencoder_z_score": round(float(res_dict["ae_z"]), 3),
@@ -435,10 +717,12 @@ def build_case_report(meta: dict, res_dict: dict, verdict_text: str, conf_pct: i
         },
         "metadata_provenance": {
             "summary": meta["provenance"],
+            "prominent_source": meta.get("prominent_source"),
             "ai_tags_detected": meta["ai_tags_detected"],
             "camera": meta["camera"],
             "software": meta["software"],
             "exif": meta["exif"],
+            "xmp": meta.get("xmp", {}),
             "text_chunks": meta["text_chunks"],
             "c2pa": meta["c2pa"],
         },
@@ -543,8 +827,10 @@ with st.container(key="main_glass"):
                 unsafe_allow_html=True,
             )
         else:
+            upload_name = getattr(upload, "name", "camera_photo.png")
+            meta = inspect_metadata(upload.getvalue(), pil, upload_name)
             img = to_model_input(pil, SIZE)
-            r = analyze(img, res)
+            r = analyze(img, res, pil_img=pil, meta=meta)
             verdict_text, is_fake = verdict_for(r["p_fused"], LO, HI)
             tone_cls = "forensic-fake" if is_fake else "forensic-real"
             conf_pct = int(round((r["p_fused"] if is_fake else (1.0 - r["p_fused"])) * 100))
@@ -597,11 +883,9 @@ with st.container(key="main_glass"):
                 unsafe_allow_html=True,
             )
 
-            upload_name = getattr(upload, "name", "camera_photo.png")
-            meta = inspect_metadata(upload.getvalue(), pil, upload_name)
             prov_html = (
                 f'<span class="meta-flag-ai">{html.escape(meta["provenance"])}</span>'
-                if meta["ai_tags_detected"]
+                if meta.get("provenance_is_ai") or meta["ai_tags_detected"]
                 else html.escape(meta["provenance"])
             )
             exif_summary = (

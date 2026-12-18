@@ -10,3 +10,6 @@ matplotlib
 pandas
 c2pa-python
 streamlit-back-camera-input
+onnxruntime
+huggingface_hub
+defusedxml
